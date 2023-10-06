@@ -1,0 +1,14 @@
+{
+    "sahtrace_config": {
+        "sah_trace": {
+            "type": "SYSLOG",
+            "level": 200
+        },
+        "trace_zones": [
+            {
+                "name": "all",
+                "level": 200
+            }
+        ]
+    }
+}

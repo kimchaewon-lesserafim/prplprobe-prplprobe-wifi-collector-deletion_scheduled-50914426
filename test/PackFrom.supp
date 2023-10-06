@@ -1,0 +1,10 @@
+{
+   PackFrom memleak
+   Memcheck:Leak
+   match-leak-kinds: possible
+   ...
+   fun:PackFrom
+   ...
+   fun:RUN_ALL_TESTS
+   fun:main
+}

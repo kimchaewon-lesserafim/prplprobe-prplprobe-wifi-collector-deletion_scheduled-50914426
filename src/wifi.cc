@@ -133,7 +133,9 @@ string getSSIDFreq(amxc_var_t *ssid) {
     if (err != 0) {
         SAH_TRACEZ_ERROR(ME, "error amxb_get : %d", err);
     }
-    return GET_CHAR(amxc_var_get_first(amxc_var_get_first(&reply)), "OperatingFrequencyBand");
+    string freq = GET_CHAR(amxc_var_get_first(amxc_var_get_first(&reply)), "OperatingFrequencyBand");
+    amxc_var_clean(&reply);
+    return freq;
 }
 
 string getFreqFromRadioRef(string radio_ref) {
@@ -148,7 +150,9 @@ string getFreqFromRadioRef(string radio_ref) {
     if (err != 0) {
         SAH_TRACEZ_ERROR(ME, "error amxb_get : %d", err);
     }
-    return GET_CHAR(amxc_var_get_first(amxc_var_get_first(&reply)), "OperatingFrequencyBand");
+    string freq = GET_CHAR(amxc_var_get_first(amxc_var_get_first(&reply)), "OperatingFrequencyBand");
+    amxc_var_clean(&reply);
+    return freq;
 }
 
 /* END */
@@ -159,18 +163,24 @@ void getInterfaceStats(EventList *event_list, string object_name) {
     amxb_bus_ctx_t *bus_ctx = amxb_be_who_has("WiFi.");
     if (!bus_ctx) {
         SAH_TRACEZ_ERROR(ME, "Cannot retrieve bus ctx");
+        return;
     }
-
-    amxc_var_t reply;
-    amxc_var_init(&reply);
 
     string path = "WiFi." + object_name + ".";
-    int err = amxb_get(bus_ctx, path.c_str(), 1, &reply, 5);
-    if (err != 0) {
-        SAH_TRACEZ_ERROR(ME, "error amxb_get : %d", err);
+    amxb_request_t *req = amxb_async_call(bus_ctx, path.c_str(), "_get", NULL, NULL, NULL);
+    if (req == NULL) {
+        SAH_TRACEZ_ERROR(ME, "Failed to do async call");
+        return;
+    }
+    amxb_wait_for_request(req, 10);
+
+    if (amxc_var_is_null(req->result)) {
+        SAH_TRACEZ_ERROR(ME, "Async call request failed");
+        amxb_close_request(&req);
+        return;
     }
 
-    amxc_var_for_each(intf, amxc_var_get_first(&reply)) {
+    amxc_var_for_each(intf, amxc_var_get_first(req->result)) {
 
         if (amxc_htable_is_empty(amxc_var_constcast(amxc_htable_t, intf))) {
             continue;
@@ -204,7 +214,7 @@ void getInterfaceStats(EventList *event_list, string object_name) {
         amxc_var_init(&ret);
         string stats_path = amxc_var_key(intf);
         stats_path.append("Stats.");
-        err = amxb_get(bus_ctx, stats_path.c_str(), 0, &ret, 5);
+        int err = amxb_get(bus_ctx, stats_path.c_str(), 0, &ret, 5);
         if (err != 0) {
             SAH_TRACEZ_ERROR(ME, "error amxb_get : %d", err);
         }
@@ -278,7 +288,7 @@ void getInterfaceStats(EventList *event_list, string object_name) {
         amxc_var_clean(&ret2);
     }
 
-    amxc_var_clean(&reply);
+    amxb_close_request(&req);
 }
 
 EventList *getInterfaceStatsEventList() {
@@ -298,19 +308,25 @@ EventList *getRadioEventList() {
     amxb_bus_ctx_t *bus_ctx = amxb_be_who_has("WiFi.");
     if (!bus_ctx) {
         SAH_TRACEZ_ERROR(ME, "Cannot retrieve bus ctx");
+        return NULL;
+    }
+
+    amxb_request_t *req = amxb_async_call(bus_ctx, "WiFi.Radio.", "_get", NULL, NULL, NULL);
+    if (req == NULL) {
+        SAH_TRACEZ_ERROR(ME, "Failed to do async call");
+        return NULL;
+    }
+    amxb_wait_for_request(req, 10);
+
+    if (amxc_var_is_null(req->result)) {
+        SAH_TRACEZ_ERROR(ME, "Async call request failed");
+        amxb_close_request(&req);
+        return NULL;
     }
 
     EventList *event_list = new EventList();
 
-    amxc_var_t reply;
-    amxc_var_init(&reply);
-
-    int err = amxb_get(bus_ctx, "WiFi.Radio.", 1, &reply, 5);
-    if (err != 0) {
-        SAH_TRACEZ_ERROR(ME, "error amxb_get : %d", err);
-    }
-
-    amxc_var_for_each(intf, amxc_var_get_first(&reply)) {
+    amxc_var_for_each(intf, amxc_var_get_first(req->result)) {
 
         if (amxc_htable_is_empty(amxc_var_constcast(amxc_htable_t, intf))) {
             continue;
@@ -341,7 +357,7 @@ EventList *getRadioEventList() {
         amxc_var_init(&ret);
         string stats_path = amxc_var_key(intf);
         stats_path.append("Stats.");
-        err = amxb_get(bus_ctx, stats_path.c_str(), 0, &ret, 5);
+        int err = amxb_get(bus_ctx, stats_path.c_str(), 0, &ret, 5);
         if (err != 0) {
             SAH_TRACEZ_ERROR(ME, "error amxb_get : %d", err);
         }
@@ -355,6 +371,7 @@ EventList *getRadioEventList() {
             }
         }
         if (!stats) {
+            amxc_var_clean(&ret);
             continue;
         }
 
@@ -366,9 +383,11 @@ EventList *getRadioEventList() {
         fill_timestamp(event);
         Any *event_data = event->mutable_event_data();
         event_data->PackFrom(radio);
+        
+        amxc_var_clean(&ret);
     }
 
-    amxc_var_clean(&reply);
+    amxb_close_request(&req);
 
     return event_list;
 }
@@ -381,19 +400,25 @@ EventList *getRadioAirStatsEventList() {
     amxb_bus_ctx_t *bus_ctx = amxb_be_who_has("WiFi.");
     if (!bus_ctx) {
         SAH_TRACEZ_ERROR(ME, "Cannot retrieve bus ctx");
+        return NULL;
+    }
+
+    amxb_request_t *req = amxb_async_call(bus_ctx, "WiFi.Radio.", "_get", NULL, NULL, NULL);
+    if (req == NULL) {
+        SAH_TRACEZ_ERROR(ME, "Failed to do async call");
+        return NULL;
+    }
+    amxb_wait_for_request(req, 10);
+
+    if (amxc_var_is_null(req->result)) {
+        SAH_TRACEZ_ERROR(ME, "Async call request failed");
+        amxb_close_request(&req);
+        return NULL;
     }
 
     EventList *event_list = new EventList();
 
-    amxc_var_t reply;
-    amxc_var_init(&reply);
-
-    int err = amxb_get(bus_ctx, "WiFi.Radio.", 1, &reply, 5);
-    if (err != 0) {
-        SAH_TRACEZ_ERROR(ME, "error amxb_get : %d", err);
-    }
-
-    amxc_var_for_each(intf, amxc_var_get_first(&reply)) {
+    amxc_var_for_each(intf, amxc_var_get_first(req->result)) {
 
         if (amxc_htable_is_empty(amxc_var_constcast(amxc_htable_t, intf))) {
             continue;
@@ -423,7 +448,7 @@ EventList *getRadioAirStatsEventList() {
         amxc_var_init(&ret);
         string stats_path = amxc_var_key(intf);
         stats_path.append("Stats.");
-        err = amxb_get(bus_ctx, stats_path.c_str(), 1, &ret, 5);
+        int err = amxb_get(bus_ctx, stats_path.c_str(), 1, &ret, 5);
         if (err != 0) {
             SAH_TRACEZ_ERROR(ME, "error amxb_get : %d", err);
         }
@@ -437,6 +462,7 @@ EventList *getRadioAirStatsEventList() {
             }
         }
         if (!stats) {
+            amxc_var_clean(&ret);
             continue;
         }
 
@@ -455,9 +481,11 @@ EventList *getRadioAirStatsEventList() {
         fill_timestamp(event);
         Any *event_data = event->mutable_event_data();
         event_data->PackFrom(radioAirStats);
+
+        amxc_var_clean(&ret);
     }
 
-    amxc_var_clean(&reply);
+    amxb_close_request(&req);
 
     return event_list;
 }
@@ -470,19 +498,25 @@ EventList *getStationStatsEventList() {
     amxb_bus_ctx_t *bus_ctx = amxb_be_who_has("WiFi.");
     if (!bus_ctx) {
         SAH_TRACEZ_ERROR(ME, "Cannot retrieve bus ctx");
+        return NULL;
+    }
+
+    amxb_request_t *req = amxb_async_call(bus_ctx, "WiFi.AccessPoint.", "_get", NULL, NULL, NULL);
+    if (req == NULL) {
+        SAH_TRACEZ_ERROR(ME, "Failed to do async call");
+        return NULL;
+    }
+    amxb_wait_for_request(req, 10);
+
+    if (amxc_var_is_null(req->result)) {
+        SAH_TRACEZ_ERROR(ME, "Async call request failed");
+        amxb_close_request(&req);
+        return NULL;
     }
 
     EventList *event_list = new EventList();
 
-    amxc_var_t reply;
-    amxc_var_init(&reply);
-
-    int err = amxb_get(bus_ctx, "WiFi.AccessPoint.", 1, &reply, 5);
-    if (err != 0) {
-        SAH_TRACEZ_ERROR(ME, "error amxb_get : %d", err);
-    }
-
-    amxc_var_for_each(ap, amxc_var_get_first(&reply)) {
+    amxc_var_for_each(ap, amxc_var_get_first(req->result)) {
 
         if (amxc_htable_is_empty(amxc_var_constcast(amxc_htable_t, ap))) {
             continue;
@@ -504,7 +538,7 @@ EventList *getStationStatsEventList() {
         amxc_var_init(&rep);
         string stats_path = amxc_var_key(ap);
         stats_path.append("AssociatedDevice.");
-        err = amxb_get(bus_ctx, stats_path.c_str(), 1, &rep, 5);
+        int err = amxb_get(bus_ctx, stats_path.c_str(), 1, &rep, 5);
         if (err != 0) {
             SAH_TRACEZ_ERROR(ME, "error amxb_get : %d", err);
         }
@@ -577,9 +611,11 @@ EventList *getStationStatsEventList() {
             Any *event_data = event->mutable_event_data();
             event_data->PackFrom(stationStats);
         }
+
+        amxc_var_clean(&rep);
     }
 
-    amxc_var_clean(&reply);
+    amxb_close_request(&req);
 
     return event_list;
 }
@@ -587,139 +623,136 @@ EventList *getStationStatsEventList() {
 /* END StationStats */
 
 /* Scan */
-// Commented because not ready yet
-// static void scanHandler(UNUSED const amxb_bus_ctx_t *bus_ctx,
-//                         amxb_request_t *req,
-//                         UNUSED int status,
-//                         void *priv) {
 
-//     if (!req || !req->result || amxc_llist_is_empty(amxc_var_constcast(amxc_llist_t, req->result))) {
-//         SAH_TRACEZ_INFO(ME, "invalid response");
-//         return;
-//     }
+EventList* getScanEventList() {
+    amxb_bus_ctx_t *bus_ctx = amxb_be_who_has("WiFi.");
+    if (!bus_ctx) {
+        SAH_TRACEZ_ERROR(ME, "Cannot retrieve bus ctx");
+        return NULL;
+    }
 
-//     // amxc_var_dump(req->result, STDOUT_FILENO);
+    amxb_request_t *req = amxb_async_call(bus_ctx, "WiFi.", "NeighboringWiFiDiagnostic", NULL, NULL, NULL);
+    if (req == NULL) {
+        SAH_TRACEZ_ERROR(ME, "Failed to do async call");
+        return NULL;
+    }
+    amxb_wait_for_request(req, 10);
 
-//     amxc_var_t *output = amxc_var_get_first(req->result);
-//     string scan_status = GET_CHAR(output, "Status");
-//     if (scan_status != "Completed") {
-//         SAH_TRACEZ_INFO(ME, "Status: %s", scan_status);
-//         return;
-//     }
+    if (amxc_var_is_null(req->result)) {
+        SAH_TRACEZ_ERROR(ME, "Async call request failed");
+        amxb_close_request(&req);
+        return NULL;
+    }
 
-//     EventList *scanList = new EventList();
+    string scan_status = GETP_CHAR(req->result, "0.Status");
+    if (scan_status != "Complete") {
+        SAH_TRACEZ_INFO(ME, "Status: %s", scan_status);
+        amxb_close_request(&req);
+        return NULL;
+    }
 
-//     amxc_var_for_each(result, GET_ARG(output, "Result.")) {
-//         // amxc_var_dump(result, STDOUT_FILENO);
-//         Event *event = scanList->add_event();
-//         event->set_kpiname(SOURCE);
-//         event->set_kpitype("Scan");
-//         fill_timestamp(event);
-//         WifiScan scan;
+    EventList *scanList = new EventList();
 
-//         scan.set_interface(getRadioShortname(GET_CHAR(result, "OperatingFrequencyBand")));
-//         scan.set_ssid(GET_CHAR(result, "SSID"));
-//         scan.set_bssid(GET_CHAR(result, "BSSID"));
-//         /* Not found */
-//         scan.set_signalnoiseratio(0);
-//         /* END */
-//         scan.set_noise(GET_INT32(result, "Noise"));
-//         scan.set_signalstrength(GET_INT32(result, "SignalStrength"));
-//         scan.set_channel(GET_UINT32(result, "Channel"));
-//         /* Not found, I don't understand the diff with Channel */
-//         scan.set_centrechannel(0);
-//         /* END */
-//         string bandwidth = GET_CHAR(result, "OperatingChannelBandwidth");
-//         bandwidth.erase(bandwidth.end() - 3, bandwidth.end());
-//         scan.set_bandwidth(atoi(bandwidth.c_str()));
+    amxc_var_for_each(result, GETP_ARG(req->result, "0.Result")) {
+        // amxc_var_dump(result, STDOUT_FILENO);
+        Event *event = scanList->add_event();
+        event->set_kpiname(SOURCE);
+        event->set_kpitype("Scan");
+        fill_timestamp(event);
+        WifiScan scan;
 
-//         Any *event_data = event->mutable_event_data();
-//         event_data->PackFrom(scan);
-//     }
+        scan.set_interface(getRadioShortname(GET_CHAR(result, "OperatingFrequencyBand")));
+        scan.set_ssid(GET_CHAR(result, "SSID"));
+        scan.set_bssid(GET_CHAR(result, "BSSID"));
+        /* Not found */
+        scan.set_signalnoiseratio(0);
+        /* END */
+        scan.set_noise(GET_INT32(result, "Noise"));
+        scan.set_signalstrength(GET_INT32(result, "SignalStrength"));
+        scan.set_channel(GET_UINT32(result, "Channel"));
+        /* Not found, I don't understand the diff with Channel */
+        scan.set_centrechannel(0);
+        /* END */
+        string bandwidth = GET_CHAR(result, "OperatingChannelBandwidth");
+        bandwidth.erase(bandwidth.end() - 3, bandwidth.end());
+        scan.set_bandwidth(atoi(bandwidth.c_str()));
 
-//     ProbeWifiClient *client = (ProbeWifiClient *) priv;
-//     client->logEvents(scanList);
-// }
+        Any *event_data = event->mutable_event_data();
+        event_data->PackFrom(scan);
+    }
 
-// void getScanEventList(ProbeWifiClient *client) {
-//     amxb_bus_ctx_t *bus_ctx = amxb_be_who_has("WiFi.");
-//     if (!bus_ctx) {
-//         SAH_TRACEZ_ERROR(ME, "Cannot retrieve bus ctx");
-//     }
-//     amxb_request_t *req = amxb_async_call(bus_ctx, "WiFi.", "NeighboringWiFiDiagnostic", NULL, scanHandler, client);
-//     if (req == NULL) {
-//         SAH_TRACEZ_INFO(ME, "Failed to create call request");
-//     }
-// }
+    amxb_close_request(&req);
+
+    return scanList;
+}
 
 /* END Scan */
 
 /* ScanCount */
-// Commented beacause not available yet
-// static void scanCountHandler(UNUSED const amxb_bus_ctx_t *bus_ctx,
-//                              amxb_request_t *req,
-//                              UNUSED int status,
-//                              void *priv) {
 
-//     if (!req || !req->result || amxc_llist_is_empty(amxc_var_constcast(amxc_llist_t, req->result))) {
-//         SAH_TRACEZ_INFO(ME, "invalid response");
-//         return;
-//     }
+EventList* getScanCountEventList() {
+    amxb_bus_ctx_t *bus_ctx = amxb_be_who_has("WiFi.");
+    if (!bus_ctx) {
+        SAH_TRACEZ_ERROR(ME, "Cannot retrieve bus ctx");
+        return NULL;
+    }
 
-//     // amxc_var_dump(req->result, STDOUT_FILENO);
+    amxb_request_t *req = amxb_async_call(bus_ctx, "WiFi.", "NeighboringWiFiDiagnostic", NULL, NULL, NULL);
+    if (req == NULL) {
+        SAH_TRACEZ_ERROR(ME, "Failed to do async call");
+        return NULL;
+    }
+    amxb_wait_for_request(req, 10);
 
-//     amxc_var_t *output = amxc_var_get_first(req->result);
-//     string scan_status = GET_CHAR(output, "Status");
-//     if (scan_status != "Completed") {
-//         SAH_TRACEZ_INFO(ME, "Status: %s", scan_status);
-//         return;
-//     }
+    if (amxc_var_is_null(req->result)) {
+        SAH_TRACEZ_ERROR(ME, "Async call request failed");
+        amxb_close_request(&req);
+        return NULL;
+    }
 
-//     amxc_var_t ssid_count_table;
-//     amxc_var_init(&ssid_count_table);
-//     amxc_var_set_type(&ssid_count_table, AMXC_VAR_ID_HTABLE);
+    string scan_status = GETP_CHAR(req->result, "0.Status");
+    if (scan_status != "Complete") {
+        SAH_TRACEZ_INFO(ME, "Status: %s", scan_status);
+        amxb_close_request(&req);
+        return NULL;
+    }
 
-//     amxc_var_for_each(result, GET_ARG(output, "Result.")) {
-//         string freq = GET_CHAR(result, "OperatingFrequencyBand");
-//         amxc_var_t *it = amxc_var_get_key(&ssid_count_table, freq.c_str(), AMXC_VAR_FLAG_DEFAULT);
-//         if (it == NULL) {
-//             it = amxc_var_add_key(uint32_t, &ssid_count_table, freq.c_str(), 0);
-//         }
-//         uint32_t count = GET_UINT32(it, NULL) + 1;
-//         amxc_var_set(uint32_t, it, count);
-//     }
+    amxc_var_t ssid_count_table;
+    amxc_var_init(&ssid_count_table);
+    amxc_var_set_type(&ssid_count_table, AMXC_VAR_ID_HTABLE);
 
-//     EventList *scanCountList = new EventList();
+    amxc_var_for_each(result, GETP_ARG(req->result, "0.Result")) {
+        string freq = GET_CHAR(result, "OperatingFrequencyBand");
+        amxc_var_t *it = amxc_var_get_key(&ssid_count_table, freq.c_str(), AMXC_VAR_FLAG_DEFAULT);
+        if (it == NULL) {
+            it = amxc_var_add_key(uint32_t, &ssid_count_table, freq.c_str(), 0);
+        }
+        uint32_t count = GET_UINT32(it, NULL) + 1;
+        amxc_var_set(uint32_t, it, count);
+    }
 
-//     amxc_var_for_each(entry, &ssid_count_table) {
-//         Event *event = scanCountList->add_event();
-//         event->set_kpiname(SOURCE);
-//         event->set_kpitype("ScanCount");
-//         fill_timestamp(event);
-//         WifiScanCount scanCount;
+    EventList *scanCountList = new EventList();
 
-//         string freq = amxc_var_key(entry);
-//         scanCount.set_interface(getRadioShortname(freq));
-//         scanCount.set_ssidcount(GET_UINT32(entry, NULL));
+    amxc_var_for_each(entry, &ssid_count_table) {
+        Event *event = scanCountList->add_event();
+        event->set_kpiname(SOURCE);
+        event->set_kpitype("ScanCount");
+        fill_timestamp(event);
+        WifiScanCount scanCount;
 
-//         Any *event_data = event->mutable_event_data();
-//         event_data->PackFrom(scanCount);
-//     }
+        string freq = amxc_var_key(entry);
+        scanCount.set_interface(getRadioShortname(freq));
+        scanCount.set_ssidcount(GET_UINT32(entry, NULL));
 
-//     ProbeWifiClient *client = (ProbeWifiClient *) priv;
-//     client->logEvents(scanCountList);
-// }
+        Any *event_data = event->mutable_event_data();
+        event_data->PackFrom(scanCount);
+    }
 
-// void getScanCountEventList(ProbeWifiClient *client) {
-//     amxb_bus_ctx_t *bus_ctx = amxb_be_who_has("WiFi.");
-//     if (!bus_ctx) {
-//         SAH_TRACEZ_ERROR(ME, "Cannot retrieve bus ctx");
-//     }
-//     amxb_request_t *req = amxb_async_call(bus_ctx, "WiFi.", "NeighboringWiFiDiagnostic", NULL, scanCountHandler, client);
-//     if (req == NULL) {
-//         SAH_TRACEZ_INFO(ME, "Failed to create call request");
-//     }
-// }
+    amxc_var_clean(&ssid_count_table);
+    amxb_close_request(&req);
+
+    return scanCountList;
+}
 
 /* END ScanCount */
 
@@ -731,18 +764,17 @@ void wifi_init() {
     ProbeAmxClientModule interface_stats(&client, &getInterfaceStatsEventList, 600, true);
     ProbeAmxClientModule radio(&client, &getRadioEventList, 3600, true);
     ProbeAmxClientModule radio_air_stats(&client, &getRadioAirStatsEventList, 180, true);
-    // ProbeAmxClientModule scan(&client, &getScanEventList, 3600, true);
-    // ProbeAmxClientModule scan_count(&client, &getScanCountEventList, 3600, true);
+    ProbeAmxClientModule scan(&client, &getScanEventList, 3600, true);
+    ProbeAmxClientModule scan_count(&client, &getScanCountEventList, 3600, true);
     ProbeAmxClientModule station_stats(&client, &getStationStatsEventList, 600, true);
 
-    // handle_event_loop();
     amxrt_el_start();
 }
 
 int wifi() {
     RestoreConfiguration(wifi_configuration, DEFAULT_FILE, PERSIST_FILE);
     InitSahTrace(wifi_configuration.sahtrace_config());
-    init_amx("wifi-module");
+    init_amx("wifi-module", {"WiFi.", "Device.WiFi."});
     wifi_init();
 
     /* Cleanup */

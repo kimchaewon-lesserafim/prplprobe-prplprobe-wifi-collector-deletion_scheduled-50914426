@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release v0.0.12 - 2023-10-20(12:44:21 +0000)
+
+### Other
+
+- - Probe Crash
+
 ## Release v0.0.11 - 2023-10-17(07:19:29 +0000)
 
 ### Other

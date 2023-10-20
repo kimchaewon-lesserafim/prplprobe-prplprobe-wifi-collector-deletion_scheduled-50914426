@@ -128,12 +128,12 @@ string getSSIDFreq(amxc_var_t *ssid) {
     }
     amxc_var_t reply;
     amxc_var_init(&reply);
-    string path = string(GET_CHAR(ssid, "LowerLayers")) + ".OperatingFrequencyBand";
+    string path = string(GET_CHAR(ssid, "LowerLayers") ? : "") + ".OperatingFrequencyBand";
     int err = amxb_get(bus_ctx, path.c_str(), 0, &reply, 5);
     if (err != 0) {
         SAH_TRACEZ_ERROR(ME, "error amxb_get : %d", err);
     }
-    string freq = GET_CHAR(amxc_var_get_first(amxc_var_get_first(&reply)), "OperatingFrequencyBand");
+    string freq = GET_CHAR(amxc_var_get_first(amxc_var_get_first(&reply)), "OperatingFrequencyBand") ? : "";
     amxc_var_clean(&reply);
     return freq;
 }
@@ -150,7 +150,7 @@ string getFreqFromRadioRef(string radio_ref) {
     if (err != 0) {
         SAH_TRACEZ_ERROR(ME, "error amxb_get : %d", err);
     }
-    string freq = GET_CHAR(amxc_var_get_first(amxc_var_get_first(&reply)), "OperatingFrequencyBand");
+    string freq = GET_CHAR(amxc_var_get_first(amxc_var_get_first(&reply)), "OperatingFrequencyBand") ? : "";
     amxc_var_clean(&reply);
     return freq;
 }
@@ -339,15 +339,15 @@ EventList *getRadioEventList() {
         }
 
         WifiRadio radio;
-        string freq = GET_CHAR(intf, "OperatingFrequencyBand");
+        string freq = GET_CHAR(intf, "OperatingFrequencyBand") ? : "";
         radio.set_name(getRadioShortname(freq));
         radio.set_channel(GET_UINT8(intf, "Channel"));
-        radio.set_bandwidth(GET_CHAR(intf, "OperatingChannelBandwidth"));
-        radio.set_currentbandwidth(GET_CHAR(intf, "CurrentOperatingChannelBandwidth"));
+        radio.set_bandwidth(GET_CHAR(intf, "OperatingChannelBandwidth") ? : "");
+        radio.set_currentbandwidth(GET_CHAR(intf, "CurrentOperatingChannelBandwidth") ? : "");
         radio.set_autochannelenable(GET_BOOL(intf, "AutoChannelEnable") ? "TRUE" : "FALSE");
         radio.set_channelchangereason(GET_CHAR(intf, "ChannelLastSelectionReason") ? : "");
         radio.set_frequency(freq);
-        radio.set_status(string(GET_CHAR(intf, "Status")) == "Up" ? "ON" : "OFF");
+        radio.set_status(string(GET_CHAR(intf, "Status") ? : "") == "Up" ? "ON" : "OFF");
         /* Not found */
         // Don't set it for now
         // radio.set_cleareddfschannels();
@@ -431,7 +431,7 @@ EventList *getRadioAirStatsEventList() {
         }
 
         WifiRadioAirStats radioAirStats;
-        string freq = GET_CHAR(intf, "OperatingFrequencyBand");
+        string freq = GET_CHAR(intf, "OperatingFrequencyBand") ? : "";
         radioAirStats.set_interface(getRadioShortname(freq));
         radioAirStats.set_channel(GET_UINT8(intf, "Channel"));
         /* Not found */
@@ -528,7 +528,7 @@ EventList *getStationStatsEventList() {
             continue;
         }
 
-        string status_ap = GET_CHAR(ap, "Status");
+        string status_ap = GET_CHAR(ap, "Status") ? : "";
         if (status_ap != "Enabled") {
             SAH_TRACEZ_INFO(ME, "AP is %s", status_ap.c_str());
             continue;
@@ -558,13 +558,13 @@ EventList *getStationStatsEventList() {
             }
 
             WifiStationStats stationStats;
-            stationStats.set_interface(getRadioShortname(getFreqFromRadioRef(string(GET_CHAR(ap, "RadioReference")))));
+            stationStats.set_interface(getRadioShortname(getFreqFromRadioRef(string(GET_CHAR(ap, "RadioReference") ? : ""))));
             stationStats.set_flag("VAP");
             /* Not found */
             stationStats.set_vapmode("Undefined");
             stationStats.set_hotspottype("Undefined");
             /* END */
-            stationStats.set_macaddress(GET_CHAR(device, "MACAddress"));
+            stationStats.set_macaddress(GET_CHAR(device, "MACAddress") ? : "");
             stationStats.set_authenticationstate(GET_BOOL(device, "AuthenticationState"));
             stationStats.set_lastdatadownlinkrate(GET_UINT32(device, "LastDataDownlinkRate"));
             stationStats.set_lastdatauplinkrate(GET_UINT32(device, "LastDataUplinkRate"));
@@ -572,8 +572,8 @@ EventList *getStationStatsEventList() {
             stationStats.set_active(active);
             stationStats.set_signalnoiseratio(GET_INT32(device, "Noise"));
             stationStats.set_inactive(GET_UINT64(device, "Inactive"));
-            stationStats.set_mode(GET_CHAR(device, "OperatingStandard"));
-            stationStats.set_devicetype(GET_CHAR(device, "DeviceType"));
+            stationStats.set_mode(GET_CHAR(device, "OperatingStandard") ? : "");
+            stationStats.set_devicetype(GET_CHAR(device, "DeviceType") ? : "");
             stationStats.set_devicepriority(GET_INT32(device, "DevicePriority"));
 
             /* Stats */
@@ -596,7 +596,7 @@ EventList *getStationStatsEventList() {
             stationStats.set_maxrxspatialstreamssupported(GET_UINT32(device, "MaxRxSpatialStreamsSupported"));
             stationStats.set_maxdownlinkratesupported(GET_UINT32(device, "MaxDownlinkRateSupported"));
             stationStats.set_maxdownlinkratereached(GET_UINT32(device, "MaxDownlinkRateReached"));
-            stationStats.set_maxbandwidthsupported(GET_CHAR(device, "MaxBandwidthSupported"));
+            stationStats.set_maxbandwidthsupported(GET_CHAR(device, "MaxBandwidthSupported") ? : "");
             stationStats.set_averagesignalstrength(GET_INT32(device, "AvgSignalStrength"));
             stationStats.set_maxsignalstrength(0);
 
@@ -644,7 +644,7 @@ EventList* getScanEventList() {
         return NULL;
     }
 
-    string scan_status = GETP_CHAR(req->result, "0.Status");
+    string scan_status = GETP_CHAR(req->result, "0.Status") ? : "";
     if (scan_status != "Complete") {
         SAH_TRACEZ_INFO(ME, "Status: %s", scan_status);
         amxb_close_request(&req);
@@ -661,9 +661,9 @@ EventList* getScanEventList() {
         fill_timestamp(event);
         WifiScan scan;
 
-        scan.set_interface(getRadioShortname(GET_CHAR(result, "OperatingFrequencyBand")));
-        scan.set_ssid(GET_CHAR(result, "SSID"));
-        scan.set_bssid(GET_CHAR(result, "BSSID"));
+        scan.set_interface(getRadioShortname(GET_CHAR(result, "OperatingFrequencyBand") ? : ""));
+        scan.set_ssid(GET_CHAR(result, "SSID") ? : "");
+        scan.set_bssid(GET_CHAR(result, "BSSID") ? : "");
         /* Not found */
         scan.set_signalnoiseratio(0);
         /* END */
@@ -673,7 +673,7 @@ EventList* getScanEventList() {
         /* Not found, I don't understand the diff with Channel */
         scan.set_centrechannel(0);
         /* END */
-        string bandwidth = GET_CHAR(result, "OperatingChannelBandwidth");
+        string bandwidth = GET_CHAR(result, "OperatingChannelBandwidth") ? : "";
         bandwidth.erase(bandwidth.end() - 3, bandwidth.end());
         scan.set_bandwidth(atoi(bandwidth.c_str()));
 
@@ -710,7 +710,7 @@ EventList* getScanCountEventList() {
         return NULL;
     }
 
-    string scan_status = GETP_CHAR(req->result, "0.Status");
+    string scan_status = GETP_CHAR(req->result, "0.Status") ? : "";
     if (scan_status != "Complete") {
         SAH_TRACEZ_INFO(ME, "Status: %s", scan_status);
         amxb_close_request(&req);
@@ -722,7 +722,7 @@ EventList* getScanCountEventList() {
     amxc_var_set_type(&ssid_count_table, AMXC_VAR_ID_HTABLE);
 
     amxc_var_for_each(result, GETP_ARG(req->result, "0.Result")) {
-        string freq = GET_CHAR(result, "OperatingFrequencyBand");
+        string freq = GET_CHAR(result, "OperatingFrequencyBand") ? : "";
         amxc_var_t *it = amxc_var_get_key(&ssid_count_table, freq.c_str(), AMXC_VAR_FLAG_DEFAULT);
         if (it == NULL) {
             it = amxc_var_add_key(uint32_t, &ssid_count_table, freq.c_str(), 0);

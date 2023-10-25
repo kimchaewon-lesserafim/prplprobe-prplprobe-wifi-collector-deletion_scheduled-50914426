@@ -11,7 +11,7 @@ all: cmake_all
 clean: cmake_clean
 
 doc: 
-	CMAKE_EXTRA_ARGS+="-DGEN_DOC=y" $(MAKE) all
+	CMAKE_EXTRA_ARGS+="-DGEN_DOC=y -DCMAKE_INSTALL_PREFIX=$(STAGINGDIR)" $(MAKE) all
 
 test:
 	$(MAKE) -C $(CMAKE_BUILDDIR)/test test/fast

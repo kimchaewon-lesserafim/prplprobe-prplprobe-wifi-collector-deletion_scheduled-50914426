@@ -32,6 +32,8 @@ target_include_directories(prplprobe-wifi-collector PRIVATE ${CMAKE_CURRENT_SOUR
 set_target_properties(prplprobe-wifi-collector PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(prplprobe-wifi-collector PRIVATE wifi_obj)
 
+install(TARGETS prplprobe-wifi-collector RUNTIME DESTINATION "usr/lib/prplprobe/collectors")
+
 # test
 if(COVERAGE)
     set(SRCDIR ${CMAKE_CURRENT_SOURCE_DIR}/src)

@@ -47,7 +47,7 @@ find_program(VALGRIND NAMES valgrind REQUIRED)
 # Add suppression file to suppress memleak of PackFrom (protobuf bug)
 set(MEM_TEST_CLI_OPTIONS '--leak-check=full --num-callers=100 --suppressions=${CMAKE_CURRENT_SOURCE_DIR}/PackFrom.supp --error-exitcode=1')
 
-add_custom_target(test
+add_custom_target(test ALL
   COMMAND ${CMAKE_CTEST_COMMAND} -O ${COVERAGE_DIR} --overwrite MemoryCheckCommand=${VALGRIND} --overwrite MemoryCheckCommandOptions=${MEM_TEST_CLI_OPTIONS} -T MemCheck
   COMMAND ${GCOVR} -k -p -r .. -f ${SRCDIR} -s --html --html-details -o ${COVERAGE_DIR}/index.html
   COMMAND ${GCOVR} -k -p -r .. -f ${SRCDIR} -s | tee ${COVERAGE_DIR}/gcovr_summary.txt

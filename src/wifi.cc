@@ -345,7 +345,7 @@ EventList *getRadioEventList() {
         radio.set_bandwidth(GET_CHAR(intf, "OperatingChannelBandwidth") ? : "");
         radio.set_currentbandwidth(GET_CHAR(intf, "CurrentOperatingChannelBandwidth") ? : "");
         radio.set_autochannelenable(GET_BOOL(intf, "AutoChannelEnable") ? "TRUE" : "FALSE");
-        radio.set_channelchangereason(GET_CHAR(intf, "ChannelLastSelectionReason") ? : "");
+        radio.set_channelchangereason(GET_CHAR(intf, "ChannelBandwidthChangeReason") ? : "");
         radio.set_frequency(freq);
         radio.set_status(string(GET_CHAR(intf, "Status") ? : "") == "Up" ? "ON" : "OFF");
         /* Not found */
@@ -375,7 +375,7 @@ EventList *getRadioEventList() {
             continue;
         }
 
-        radio.set_dfschannelchangeeventcounter(GET_UINT32(stats, "AutoDFSChannelChangeCount"));
+        radio.set_dfschannelchangeeventcounter(GET_UINT32(stats, "DFSChannelChangeEventCounter"));
 
         Event *event = event_list->add_event();
         event->set_kpiname(SOURCE);
@@ -434,15 +434,35 @@ EventList *getRadioAirStatsEventList() {
         string freq = GET_CHAR(intf, "OperatingFrequencyBand") ? : "";
         radioAirStats.set_interface(getRadioShortname(freq));
         radioAirStats.set_channel(GET_UINT8(intf, "Channel"));
-        /* Not found */
-        radioAirStats.set_txop(0);
-        radioAirStats.set_load(0);
-        radioAirStats.set_txtime(0);
-        radioAirStats.set_rxtime(0);
-        radioAirStats.set_inttime(0);
-        radioAirStats.set_freetime(0);
-        radioAirStats.set_totaltime(0);
-        /* END */
+
+        amxb_request_t *req2 = amxb_async_call(bus_ctx, intf_path.c_str(), "getRadioAirStats", NULL, NULL, NULL);
+        if (req2 == NULL) {
+            SAH_TRACEZ_ERROR(ME, "Failed to do async call");
+            return NULL;
+        }
+        amxb_wait_for_request(req2, 10);
+
+        if (amxc_var_is_null(req2->result)) {
+            SAH_TRACEZ_ERROR(ME, "Async call request failed");
+            amxb_close_request(&req2);
+            return NULL;
+        }
+
+        radioAirStats.set_txop(100 - GETP_UINT32(req2->result, "0.Load") ? : 0);
+        radioAirStats.set_load(GETP_UINT32(req2->result, "0.Load") ? : 0);
+        radioAirStats.set_txtime(GETP_UINT32(req2->result, "0.TxTime") ? : 0);
+        radioAirStats.set_rxtime(GETP_UINT32(req2->result, "0.RxTime") ? : 0);
+        radioAirStats.set_inttime(GETP_UINT32(req2->result, "0.IntTime") ? : 0);
+        radioAirStats.set_freetime(GETP_UINT32(req2->result, "0.FreeTime") ? : 0);
+        radioAirStats.set_totaltime(GETP_UINT32(req2->result, "0.TotalTime") ? : 0);
+
+        // Change the proto or do index
+        // radioAirStats.set_longpreambleerror(GET_UINT32(req2->result, "LongPreambleErrorPercentage") ? : 0);
+        // radioAirStats.set_shortpreambleerror(GET_UINT32(req2->result, "ShortPreambleErrorPercentage") ? : 0);
+        // radioAirStats.set_badplcp(GET_INT32(req2->result, "BadPlcp") ? : 0);
+        // radioAirStats.set_glitch(GET_INT32(req2->result, "Glitch") ? : 0);
+
+        amxb_close_request(&req2);
 
         amxc_var_t ret;
         amxc_var_init(&ret);
@@ -467,13 +487,6 @@ EventList *getRadioAirStatsEventList() {
         }
 
         radioAirStats.set_noise(GET_INT32(stats, "Noise"));
-        /* Not found */
-        // Don't set them for now
-        // radioAirStats.set_longpreambleerror(0);
-        // radioAirStats.set_shortpreambleerror(0);
-        // radioAirStats.set_glitch(0);
-        // radioAirStats.set_badplcp(0);
-        /* END */
 
         Event *event = event_list->add_event();
         event->set_kpiname(SOURCE);
@@ -570,7 +583,8 @@ EventList *getStationStatsEventList() {
             stationStats.set_lastdatauplinkrate(GET_UINT32(device, "LastDataUplinkRate"));
             stationStats.set_signalstrength(GET_INT32(device, "SignalStrength"));
             stationStats.set_active(active);
-            stationStats.set_signalnoiseratio(GET_INT32(device, "Noise"));
+            stationStats.set_signalnoiseratio(GET_INT32(device, "SignalStrength") - GET_INT32(device, "Noise"));
+            stationStats.set_noise(GET_INT32(device, "Noise"));
             stationStats.set_inactive(GET_UINT64(device, "Inactive"));
             stationStats.set_mode(GET_CHAR(device, "OperatingStandard") ? : "");
             stationStats.set_devicetype(GET_CHAR(device, "DeviceType") ? : "");
@@ -587,12 +601,12 @@ EventList *getStationStatsEventList() {
             /* Not found */
             stationStats.set_uplinkis40mhz(0);
             /* END */
-            stationStats.set_uplinkshortguard(GET_UINT32(device, "UplinShortGuard"));
+            stationStats.set_uplinkshortguard(GET_UINT32(device, "UplinkShortGuard"));
             stationStats.set_downlinkmcs(GET_UINT32(device, "DownlinkMCS"));
             /* Not found */
             stationStats.set_downlinkis40mhz(0);
             /* END */
-            stationStats.set_downlinkshortguard(GET_UINT32(device, "DownlinShortGuard"));
+            stationStats.set_downlinkshortguard(GET_UINT32(device, "DownlinkShortGuard"));
             stationStats.set_maxrxspatialstreamssupported(GET_UINT32(device, "MaxRxSpatialStreamsSupported"));
             stationStats.set_maxdownlinkratesupported(GET_UINT32(device, "MaxDownlinkRateSupported"));
             stationStats.set_maxdownlinkratereached(GET_UINT32(device, "MaxDownlinkRateReached"));
@@ -670,8 +684,9 @@ EventList* getScanEventList() {
         scan.set_noise(GET_INT32(result, "Noise"));
         scan.set_signalstrength(GET_INT32(result, "SignalStrength"));
         scan.set_channel(GET_UINT32(result, "Channel"));
+        scan.set_signalnoiseratio(GET_INT32(result, "SignalStrength") - GET_INT32(result, "Noise"));
         /* Not found, I don't understand the diff with Channel */
-        scan.set_centrechannel(0);
+        scan.set_centrechannel(GET_UINT32(result, "Channel"));
         /* END */
         string bandwidth = GET_CHAR(result, "OperatingChannelBandwidth") ? : "";
         bandwidth.erase(bandwidth.end() - 3, bandwidth.end());

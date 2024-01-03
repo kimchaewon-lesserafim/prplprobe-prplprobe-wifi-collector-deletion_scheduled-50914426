@@ -675,16 +675,14 @@ EventList* getScanEventList() {
         fill_timestamp(event);
         WifiScan scan;
 
-        scan.set_interface(getRadioShortname(GET_CHAR(result, "OperatingFrequencyBand") ? : ""));
+        scan.set_scan(getRadioShortname(GET_CHAR(result, "OperatingFrequencyBand") ? : ""));
         scan.set_ssid(GET_CHAR(result, "SSID") ? : "");
         scan.set_bssid(GET_CHAR(result, "BSSID") ? : "");
-        /* Not found */
-        scan.set_signalnoiseratio(0);
-        /* END */
+        scan.set_signalnoiseratio(GET_INT32(result, "SignalStrength") - GET_INT32(result, "Noise"));
         scan.set_noise(GET_INT32(result, "Noise"));
         scan.set_signalstrength(GET_INT32(result, "SignalStrength"));
         scan.set_channel(GET_UINT32(result, "Channel"));
-        scan.set_signalnoiseratio(GET_INT32(result, "SignalStrength") - GET_INT32(result, "Noise"));
+        
         /* Not found, I don't understand the diff with Channel */
         scan.set_centrechannel(GET_UINT32(result, "Channel"));
         /* END */

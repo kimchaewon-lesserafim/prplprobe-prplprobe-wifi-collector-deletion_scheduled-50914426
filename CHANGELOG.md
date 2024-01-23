@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release v0.0.15 - 2024-01-23(17:10:49 +0000)
+
+### Other
+
+- - [Prpl] WiFi Scan event must have exactly the same format than on SOP
+
 ## Release v0.0.14 - 2023-12-18(13:03:13 +0000)
 
 ## Release v0.0.13 - 2023-11-02(07:15:21 +0000)
